@@ -1,5 +1,6 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
+import { SensorReading } from '../config.js';
 
 export class GPUSensor {
     private _gpuType: 'nvidia' | 'amd_sysfs' | 'amd_radeontop' | 'none' = 'none';
@@ -35,15 +36,23 @@ export class GPUSensor {
         this._gpuType = 'none';
     }
 
-    async getValue(): Promise<number> {
-        if (this._disabled || this._gpuType === 'none') return 0;
-
-        switch (this._gpuType) {
-            case 'nvidia': return await this._getNvidiaUsage();
-            case 'amd_sysfs': return await this._getAmdSysfsUsage();
-            case 'amd_radeontop': return await this._getAmdRadeontopUsage();
-            default: return 0;
+    async getValue(): Promise<SensorReading> {
+        if (this._disabled || this._gpuType === 'none') {
+            return { percent: 0, display: '0%' };
         }
+
+        let percent = 0;
+        switch (this._gpuType) {
+            case 'nvidia': percent = await this._getNvidiaUsage(); break;
+            case 'amd_sysfs': percent = await this._getAmdSysfsUsage(); break;
+            case 'amd_radeontop': percent = await this._getAmdRadeontopUsage(); break;
+            default: percent = 0; break;
+        }
+
+        percent = isNaN(percent) ? 0 : percent;
+        const clamped = Math.max(0, Math.min(100, percent));
+        const rounded = Math.round(clamped);
+        return { percent: clamped, display: `${rounded}%` };
     }
 
     private async _getNvidiaUsage(): Promise<number> {
@@ -56,7 +65,7 @@ export class GPUSensor {
             
             const usage = parseInt(stdout?.trim() || '0');
             this._errorCount = 0;
-            return isNaN(usage) ? 0 : Math.max(0, Math.min(100, usage));
+            return isNaN(usage) ? 0 : usage;
         } catch (e) {
             this._handleError(e);
             return 0;
@@ -73,7 +82,7 @@ export class GPUSensor {
             const usage = parseInt(data.trim());
             
             this._errorCount = 0;
-            return isNaN(usage) ? 0 : Math.max(0, Math.min(100, usage));
+            return isNaN(usage) ? 0 : usage;
         } catch (e) {
             this._handleError(e);
             return 0;

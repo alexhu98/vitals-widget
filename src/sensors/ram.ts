@@ -1,12 +1,13 @@
 import Gio from 'gi://Gio';
+import { SensorReading } from '../config.js';
 
 export class RAMSensor {
-    async getValue(): Promise<number> {
+    async getValue(): Promise<SensorReading> {
         try {
             const file = Gio.File.new_for_path('/proc/meminfo');
             const [contents] = await file.load_contents_async(null);
             
-            if (!contents) return 0;
+            if (!contents) return { percent: 0, display: '0%' };
 
             // Decode Uint8Array to string
             const data = new TextDecoder().decode(contents as any);
@@ -19,9 +20,11 @@ export class RAMSensor {
                 if (memTotal > 0 && memAvailable > 0) break;
             }
 
-            return memTotal === 0 ? 0 : Math.max(0, Math.min(100, ((memTotal - memAvailable) / memTotal) * 100));
+            const percent = memTotal === 0 ? 0 : Math.max(0, Math.min(100, ((memTotal - memAvailable) / memTotal) * 100));
+            const rounded = Math.round(percent);
+            return { percent, display: `${rounded}%` };
         } catch (e) {
-            return 0;
+            return { percent: 0, display: '0%' };
         }
     }
 

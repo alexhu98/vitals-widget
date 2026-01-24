@@ -7,6 +7,11 @@ export enum VitalType {
     GPU = 'gpu',
 }
 
+export type SensorReading = {
+    percent: number;
+    display: string;
+};
+
 // Bar orientation options
 export enum Orientation {
     HORIZONTAL = 'horizontal',

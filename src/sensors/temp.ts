@@ -1,5 +1,6 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
+import { SensorReading } from '../config.js';
 
 export class TempSensor {
     private _thermalPaths: string[] = [];
@@ -19,7 +20,7 @@ export class TempSensor {
             
             // Check if directory exists
             if (!dir.query_exists(null)) {
-                console.warn('TempSensor: Thermal directory not found');
+                console.warn('[VitalsWidget] TempSensor: Thermal directory not found');
                 return;
             }
 
@@ -87,7 +88,7 @@ export class TempSensor {
 
             enumerator.close_async(GLib.PRIORITY_LOW, null, null);
         } catch (e) {
-            console.warn(`TempSensor error finding zones: ${e}`);
+            console.warn(`[VitalsWidget] TempSensor error finding zones: ${e}`);
         }
 
         // Fallback to common paths if none found via enumeration
@@ -107,11 +108,11 @@ export class TempSensor {
             }
         }
         
-        console.log(`TempSensor: Found ${this._thermalPaths.length} thermal zones: ${this._thermalPaths.join(', ')}`);
+        console.log(`[VitalsWidget] TempSensor: Found ${this._thermalPaths.length} thermal zones: ${this._thermalPaths.join(', ')}`);
     }
 
     //Get current temperature as percentage (0-100) asynchronously
-    async getValue(): Promise<number> {
+    async getValue(): Promise<SensorReading> {
         let totalTemp = 0;
         let count = 0;
 
@@ -149,13 +150,17 @@ export class TempSensor {
             }
         }
 
-        if (count === 0) return 0;
+        if (count === 0) {
+            return { percent: 0, display: '0%' };
+        }
 
         const avgTemp = totalTemp / count;
 
         // Map average temperature to 0-100 scale
         const percentage = ((avgTemp - this.MIN_TEMP) / (this.MAX_TEMP - this.MIN_TEMP)) * 100;
-        return Math.max(0, Math.min(100, percentage));
+        const percent = Math.max(0, Math.min(100, percentage));
+        const roundedTemp = Math.round(avgTemp);
+        return { percent, display: `${roundedTemp}°C` };
     }
 
 }

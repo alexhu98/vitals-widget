@@ -4,7 +4,7 @@ import GLib from "gi://GLib";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 import { VitalItem } from "./vitals.js";
-import { VitalType } from "./config.js";
+import { SensorReading, VitalType } from "./config.js";
 import { CPUSensor } from "./sensors/cpu.js";
 import { RAMSensor } from "./sensors/ram.js";
 import { StorageSensor } from "./sensors/storage.js";
@@ -152,12 +152,12 @@ const VitalsWidget = GObject.registerClass(
       if (this._vitals.size > 0 && vital && vital.visible && sensor) {
         sensor
           .getValue()
-          .then((value: number) => {
+          .then((value: SensorReading) => {
             vital.update(value);
           })
           .catch((err: any) => {
             console.error(`[VitalsWidget] Error getting ${type} value:`, err);
-            vital.update(0);
+            vital.update({ percent: 0, display: "0%" });
           });
       }
     }

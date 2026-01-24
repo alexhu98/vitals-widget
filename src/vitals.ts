@@ -3,7 +3,7 @@ import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib'
-import { VitalType } from './config.js';
+import { VitalType, SensorReading } from './config.js';
 import { RingProgress } from './ring.js';
 import { ICONS } from './icons.js';
 
@@ -127,22 +127,24 @@ class VitalItem extends St.BoxLayout {
         this._buildUI();
         
         if (this._ringProgress) {
-            this.update(this._currentValue);
+            this.update({ percent: this._currentValue, display: `${Math.round(this._currentValue)}%` });
         }
     }
 
-    update(value: number): void {
+    update(value: SensorReading): void {
         try {
-            // Fix: Handle NaN, null, undefined values properly
-            const safeValue = (typeof value === 'number' && !isNaN(value)) ? value : 0;
-            this._currentValue = Math.min(100, Math.max(0, safeValue));
+            const percent = (typeof value.percent === 'number' && !isNaN(value.percent)) ? value.percent : 0;
+            const displayText = (typeof value.display === 'string') ? value.display : null;
+
+            this._currentValue = Math.min(100, Math.max(0, percent));
             
             if (this._ringProgress) {
                 this._ringProgress.setValue(this._currentValue);
             }
             
             if (this._label) {
-                this._label.set_text(`${Math.round(this._currentValue)}%`);
+                const fallback = `${Math.round(this._currentValue)}%`;
+                this._label.set_text(displayText ?? fallback);
             }
         } catch (e) {
             console.debug(`[VitalsWidget] Update error: ${e}`);

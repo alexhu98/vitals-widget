@@ -1,4 +1,5 @@
 import Gio from 'gi://Gio';
+import { SensorReading } from '../config.js';
 
 Gio._promisify(Gio.File.prototype, "load_contents_async", "load_contents_finish");
 
@@ -10,8 +11,10 @@ export class CPUSensor {
         this._updateStats();
     }
 
-    async getValue(): Promise<number> {
-        return await this._updateStats();
+    async getValue(): Promise<SensorReading> {
+        const percent = await this._updateStats();
+        const rounded = Math.round(percent);
+        return { percent, display: `${rounded}%` };
     }
 
     private async _updateStats(): Promise<number> {
