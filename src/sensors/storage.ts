@@ -6,7 +6,7 @@ Gio._promisify(Gio.Subprocess.prototype, "communicate_utf8_async", "communicate_
 type StorageDisplayMode = "percent" | "used" | "available";
 
 export class StorageSensor {
-  private _displayMode: StorageDisplayMode = "used";
+  private _displayMode: StorageDisplayMode = "available";
 
   setDisplayMode(mode: StorageDisplayMode): void {
     this._displayMode = mode;
@@ -15,7 +15,7 @@ export class StorageSensor {
   async getValue(): Promise<SensorReading> {
     try {
       // Async subprocess for df command
-      const path = "/";
+      const path = "/mnt/y";
       const proc = Gio.Subprocess.new(
         ["df", path],
         Gio.SubprocessFlags.STDOUT_PIPE

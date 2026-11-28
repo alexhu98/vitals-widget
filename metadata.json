@@ -4,7 +4,7 @@
   "description": "view cpu usage, ram , gpu and temperature anywhere on your desktop",
   "shell-version": ["45", "46", "47", "48", "49"],
   "url": "https://github.com/ctrln3rd/vitals-widget",
-  "version" : 2,
+  "version" : 10,
   "settings-schema": "org.gnome.shell.extensions.vitalswidget",
   "donations": {
     "kofi": "ctrln3rd"
