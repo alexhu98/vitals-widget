@@ -71,6 +71,8 @@ const VitalsWidget = GObject.registerClass(
           this._updatePosition()
         )
       );
+      this.connect("notify::width", () => this._updatePosition());
+      this.connect("notify::height", () => this._updatePosition());
 
       const styleKeys = [
         "background-color",
@@ -131,10 +133,11 @@ const VitalsWidget = GObject.registerClass(
 
     private _updatePosition(): void {
       const monitor = Main.layoutManager.primaryMonitor;
-      if (!monitor) return;
-      const x = (monitor.width * this._settings.get_double("position-x")) / 100;
-      const y =
-        (monitor.height * this._settings.get_double("position-y")) / 100;
+      if (!monitor || !this.get_stage()) return;
+      const freeWidth = Math.max(0, monitor.width - this.width);
+      const freeHeight = Math.max(0, monitor.height - this.height);
+      const x = (freeWidth * this._settings.get_double("position-x")) / 100;
+      const y = (freeHeight * this._settings.get_double("position-y")) / 100;
       this.set_position(Math.round(x), Math.round(y));
     }
 
