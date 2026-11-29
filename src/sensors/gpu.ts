@@ -2,15 +2,47 @@ import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import { SensorReading } from '../config.js';
 
+Gio._promisify(Gio.DataInputStream.prototype, 'read_line_async', 'read_line_finish');
+
 export class GPUSensor {
     private _gpuType: 'nvidia' | 'amd_sysfs' | 'amd_radeontop' | 'none' = 'none';
     private _sysfsPath: string = '';
     private _errorCount: number = 0;
     private _maxErrors: number = 5;
     private _disabled: boolean = false;
+    private _nvidiaProc: Gio.Subprocess | null = null;
+    private _nvidiaCancellable: Gio.Cancellable | null = null;
+    private _nvidiaRestartId: number = 0;
+    private _nvidiaInterval: number = 2000;
+    private _latestVramPercent: number | null = null;
 
     constructor() {
         this._detectGPU();
+    }
+
+    start(interval: number): void {
+        if (this._gpuType !== 'nvidia') return;
+        this.stop();
+        this._nvidiaInterval = interval;
+        this._errorCount = 0;
+        this._disabled = false;
+        this._spawnNvidiaSmi();
+    }
+
+    stop(): void {
+        if (this._nvidiaRestartId) {
+            GLib.source_remove(this._nvidiaRestartId);
+            this._nvidiaRestartId = 0;
+        }
+        this._nvidiaCancellable?.cancel();
+        this._nvidiaCancellable = null;
+        this._nvidiaProc?.force_exit();
+        this._nvidiaProc = null;
+        this._latestVramPercent = null;
+    }
+
+    destroy(): void {
+        this.stop();
     }
 
     private _detectGPU(): void {
@@ -43,7 +75,7 @@ export class GPUSensor {
 
         let percent = 0;
         switch (this._gpuType) {
-            case 'nvidia': percent = await this._getNvidiaUsage(); break;
+            case 'nvidia': percent = this._latestVramPercent ?? 0; break;
             case 'amd_sysfs': percent = await this._getAmdSysfsUsage(); break;
             case 'amd_radeontop': percent = await this._getAmdRadeontopUsage(); break;
             default: percent = 0; break;
@@ -55,21 +87,73 @@ export class GPUSensor {
         return { percent: clamped, display: `${rounded}%` };
     }
 
-    private async _getNvidiaUsage(): Promise<number> {
+    private _spawnNvidiaSmi(): void {
         try {
             const proc = Gio.Subprocess.new(
-                ['nvidia-smi', '--query-gpu=utilization.gpu', '--format=csv,noheader,nounits'],
-                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE
+                [
+                    'nvidia-smi',
+                    '--query-gpu=memory.used,memory.total',
+                    '--format=csv,noheader,nounits',
+                    '-lms',
+                    `${this._nvidiaInterval}`,
+                ],
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE
             );
-            const [stdout] = await proc.communicate_utf8_async(null, null);
-            
-            const usage = parseInt(stdout?.trim() || '0');
-            this._errorCount = 0;
-            return isNaN(usage) ? 0 : usage;
+            const cancellable = new Gio.Cancellable();
+            const stream = new Gio.DataInputStream({
+                base_stream: proc.get_stdout_pipe()!,
+                close_base_stream: true,
+            });
+            this._nvidiaProc = proc;
+            this._nvidiaCancellable = cancellable;
+            this._readNvidiaLines(proc, stream, cancellable);
         } catch (e) {
-            this._handleError(e);
-            return 0;
+            this._handleNvidiaExit(e);
         }
+    }
+
+    private async _readNvidiaLines(
+        proc: Gio.Subprocess,
+        stream: Gio.DataInputStream,
+        cancellable: Gio.Cancellable
+    ): Promise<void> {
+        let failure: unknown = null;
+        try {
+            const decoder = new TextDecoder();
+            while (true) {
+                const [bytes] = await stream.read_line_async(GLib.PRIORITY_DEFAULT, cancellable);
+                if (bytes === null) break;
+                const percent = this._parseVramPercent(decoder.decode(bytes));
+                if (percent !== null) {
+                    this._latestVramPercent = percent;
+                    this._errorCount = 0;
+                }
+            }
+        } catch (e) {
+            failure = e;
+        }
+
+        if (this._nvidiaProc !== proc) return;
+        proc.force_exit();
+        this._nvidiaProc = null;
+        this._nvidiaCancellable = null;
+        this._handleNvidiaExit(failure);
+    }
+
+    private _parseVramPercent(line: string): number | null {
+        const [used, total] = line.split(',').map((v) => parseFloat(v));
+        if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0) return null;
+        return (used / total) * 100;
+    }
+
+    private _handleNvidiaExit(e: unknown): void {
+        this._handleError(e);
+        if (this._disabled) return;
+        this._nvidiaRestartId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this._nvidiaInterval, () => {
+            this._nvidiaRestartId = 0;
+            this._spawnNvidiaSmi();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     private async _getAmdSysfsUsage(): Promise<number> {

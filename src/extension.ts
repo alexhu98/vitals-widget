@@ -127,7 +127,10 @@ const VitalsWidget = GObject.registerClass(
 
     private _updateVitalsVisibility(): void {
       this._vitals.forEach((vital, type) => {
-        vital.visible = this._settings.get_boolean(`show-${type}`);
+        const visible = this._settings.get_boolean(`show-${type}`);
+        if (vital.visible === visible) return;
+        vital.visible = visible;
+        this._restartVitalTimer(type);
       });
     }
 
@@ -174,6 +177,7 @@ const VitalsWidget = GObject.registerClass(
             this._performSensorUpdate(type);
             return GLib.SOURCE_CONTINUE;
           }
+          this._intervals.delete(type);
           return GLib.SOURCE_REMOVE;
         }
       );
@@ -184,20 +188,31 @@ const VitalsWidget = GObject.registerClass(
     private _restartVitalTimer(type: VitalType): void {
       const oldId = this._intervals.get(type);
       if (oldId) GLib.source_remove(oldId);
+      this._intervals.delete(type);
+
+      const sensor = this._sensors.get(type);
+      if (!this._vitals.get(type)?.visible) {
+        sensor?.stop?.();
+        return;
+      }
 
       const interval = this._settings.get_int(`${type}-update-interval`);
+      sensor?.start?.(interval);
 
       const initialDelay = 500;
-      GLib.timeout_add(GLib.PRIORITY_DEFAULT, initialDelay, () => {
+      const initialId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, initialDelay, () => {
+        this._intervals.delete(type);
         this._performSensorUpdate(type);
         this._startRecurringTimer(type, interval);
         return GLib.SOURCE_REMOVE;
       });
+      this._intervals.set(type, initialId);
     }
 
     private _clearTimers(): void {
       this._intervals.forEach((id) => GLib.source_remove(id));
       this._intervals.clear();
+      this._sensors.forEach((sensor) => sensor.stop?.());
     }
 
     destroy(): void {

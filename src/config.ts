@@ -27,7 +27,7 @@ export function getVitalDisplayName(type: VitalType): string {
         [VitalType.RAM]: 'RAM',
         [VitalType.STORAGE]: 'Storage',
         [VitalType.TEMP]: 'Temperature',
-        [VitalType.GPU]: 'GPU',
+        [VitalType.GPU]: 'VRAM',
     };
     return names[type];
 }
