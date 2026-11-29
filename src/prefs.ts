@@ -44,6 +44,30 @@ export default class VitalsWidgetPreferences extends ExtensionPreferences {
       100,
     );
 
+    // Monitor Selection
+    const display = Gdk.Display.get_default();
+    const monitors = display?.get_monitors() as Gio.ListModel;
+    if (monitors) {
+      const monitorRow = new Adw.ComboRow({
+        title: 'Display Monitor',
+        subtitle: 'Select which monitor to display the widget on',
+        model: new Gtk.StringList({
+          strings: Array.from(
+            { length: monitors.get_n_items() },
+            (_, i) => `Monitor ${i + 1}`,
+          ),
+        }),
+      });
+
+      settings.bind(
+        'monitor-index',
+        monitorRow,
+        'selected',
+        Gio.SettingsBindFlags.DEFAULT,
+      );
+      positionGroup.add(monitorRow);
+    }
+
     // visibility group
     // Find the Layout & Container Group and modify it
     const visibilityGroup = new Adw.PreferencesGroup({

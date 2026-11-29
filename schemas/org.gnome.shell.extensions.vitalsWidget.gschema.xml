@@ -67,6 +67,7 @@
     <default>'rgba(255, 255, 255, 0.1)'</default>
     <summary>Color of the progress ring track</summary>
     </key>
+    <key name="monitor-index" type="i"><default>0</default></key>
     <key name="extension-path" type="s"><default>''</default></key>
   </schema>
 </schemalist>

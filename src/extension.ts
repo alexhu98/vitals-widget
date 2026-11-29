@@ -76,6 +76,18 @@ const VitalsWidget = GObject.registerClass(
           this._updatePosition(),
         ),
       );
+      this._handlerIds.push(
+        this._settings.connect('changed::monitor-index', () =>
+          this._updatePosition(),
+        ),
+      );
+
+      // Track monitor changes
+      this._handlerIds.push(
+        Main.layoutManager.connect('monitors-changed', () =>
+          this._updatePosition(),
+        ),
+      );
 
       const styleKeys = [
         'background-color',
@@ -135,11 +147,20 @@ const VitalsWidget = GObject.registerClass(
     }
 
     private _updatePosition(): void {
-      const monitor = Main.layoutManager.primaryMonitor;
+      const monitorIndex = this._settings.get_int('monitor-index');
+      const monitor =
+        Main.layoutManager.monitors[monitorIndex] ||
+        Main.layoutManager.primaryMonitor;
+
       if (!monitor) return;
-      const x = (monitor.width * this._settings.get_double('position-x')) / 100;
+
+      const x =
+        monitor.x +
+        (monitor.width * this._settings.get_double('position-x')) / 100;
       const y =
+        monitor.y +
         (monitor.height * this._settings.get_double('position-y')) / 100;
+
       this.set_position(Math.round(x), Math.round(y));
     }
 
@@ -150,30 +171,50 @@ const VitalsWidget = GObject.registerClass(
       });
     }
 
-    private _restartVitalTimer(type: VitalType): void {
-      const oldId = this._intervals.get(type);
-      if (oldId) GLib.source_remove(oldId);
+    private _performSensorUpdate(type: VitalType): void {
+      const vital = this._vitals.get(type);
+      const sensor = this._sensors.get(type);
 
-      const interval = this._settings.get_int(`${type}-update-interval`);
+      if (this._vitals.size > 0 && vital && vital.visible && sensor) {
+        sensor
+          .getValue()
+          .then((value: number) => {
+            vital.update(value);
+          })
+          .catch((err: any) => {
+            console.error(`[VitalsWidget] Error getting ${type} value:`, err);
+            vital.update(0);
+          });
+      }
+    }
+
+    private _startRecurringTimer(type: VitalType, interval: number): number {
       const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, interval, () => {
         const vital = this._vitals.get(type);
         const sensor = this._sensors.get(type);
 
         if (this._vitals.size > 0 && vital && vital.visible && sensor) {
-          sensor
-            .getValue()
-            .then((value: number) => {
-              vital.update(value);
-            })
-            .catch((err: any) => {
-              console.error(`[VitalsWidget] Error getting ${type} value:`, err);
-              vital.update(0);
-            });
+          this._performSensorUpdate(type);
           return GLib.SOURCE_CONTINUE;
         }
         return GLib.SOURCE_REMOVE;
       });
       this._intervals.set(type, id);
+      return id;
+    }
+
+    private _restartVitalTimer(type: VitalType): void {
+      const oldId = this._intervals.get(type);
+      if (oldId) GLib.source_remove(oldId);
+
+      const interval = this._settings.get_int(`${type}-update-interval`);
+
+      const initialDelay = 500;
+      GLib.timeout_add(GLib.PRIORITY_DEFAULT, initialDelay, () => {
+        this._performSensorUpdate(type);
+        this._startRecurringTimer(type, interval);
+        return GLib.SOURCE_REMOVE;
+      });
     }
 
     private _clearTimers(): void {
